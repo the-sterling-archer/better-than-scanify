@@ -13,14 +13,11 @@ enum Status { case waiting, working, done, failed }
 struct Item: Identifiable {
     let id = UUID()
     let url: URL
+    let date: Date
+    var override: String? = nil   // name typed into the row, wins over the template
     var status: Status = .waiting
     var note = ""
-}
-
-func stamp() -> String {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-    return f.string(from: Date())
+    var naming: NamingInput { NamingInput(filename: url.deletingPathExtension().lastPathComponent, date: date) }
 }
 
 // Never overwrite: "name.pdf", then "name 2.pdf", "name 3.pdf" ...
@@ -52,7 +49,7 @@ func runScanner(_ scanner: URL, _ inputs: [URL], _ out: URL, crop: Bool) -> (Boo
     guard p.terminationStatus == 0 else {
         return (false, stderr.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "error: ", with: ""))
     }
-    var note = "→ " + out.lastPathComponent
+    var note = "Saved as " + out.lastPathComponent
     if crop && stdout.contains("no document edge found") { note += "  (no paper edge found, kept the whole image)" }
     return (true, note)
 }
@@ -65,6 +62,38 @@ final class Model: ObservableObject {
     @Published var running = false
     @Published var outputs: [URL] = []
     @Published var message = ""
+    @Published var template: NamingTemplate = .filename
+    @Published var customText = ""
+    @Published var startNumber = 1
+
+    // Name (without .pdf) each image's PDF will get.
+    func plannedName(_ item: Item) -> String {
+        if let o = item.override, !sanitized(o).isEmpty { return sanitized(o) }
+        let index = items.firstIndex(where: { $0.id == item.id }) ?? 0
+        return pdfName(template, item.naming, index: index, total: items.count, custom: customText, start: startNumber)
+    }
+
+    func combinedName() -> String {
+        let first = items.first?.naming ?? NamingInput(filename: "IMG_4510", date: Date())
+        return combinedPdfName(template, first: first, custom: customText)
+    }
+
+    var exampleName: String {
+        if combine { return combinedName() + ".pdf" }
+        if let first = items.first { return plannedName(first) + ".pdf" }
+        return pdfName(template, NamingInput(filename: "IMG_4510", date: Date()), index: 0,
+                       total: 1, custom: customText, start: startNumber) + ".pdf"
+    }
+
+    func rename(_ id: UUID, _ text: String) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        items[i].override = text
+    }
+
+    func resetName(_ id: UUID) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        items[i].override = nil
+    }
 
     func add(_ urls: [URL]) {
         guard !running else { return }
@@ -86,7 +115,7 @@ final class Model: ObservableObject {
         }
         let have = Set(items.map { $0.url.standardizedFileURL })
         let fresh = found.filter { !have.contains($0.standardizedFileURL) }
-        items = (items + fresh.map { Item(url: $0) }).sorted {
+        items = (items + fresh.map { Item(url: $0, date: captureDate($0)) }).sorted {
             $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
         }
         outputs = []
@@ -134,13 +163,15 @@ final class Model: ObservableObject {
         message = ""
         for i in items.indices { items[i].status = .waiting; items[i].note = "" }
         let batch = items, combine = self.combine, crop = self.cropPaper, outDir = self.outDir
+        let names = Dictionary(uniqueKeysWithValues: items.map { ($0.id, plannedName($0)) })
+        let oneName = combinedName()
 
         DispatchQueue.global(qos: .userInitiated).async {
             var made: [URL] = []
             var failures = 0
             if combine {
                 let dir = outDir ?? batch[0].url.deletingLastPathComponent()
-                let out = unique(dir.appendingPathComponent("Scan \(stamp()).pdf"))
+                let out = unique(dir.appendingPathComponent(oneName + ".pdf"))
                 DispatchQueue.main.sync { batch.forEach { self.set($0.id, .working) } }
                 let (ok, note) = runScanner(scanner, batch.map(\.url), out, crop: crop)
                 if ok { made.append(out) } else { failures = batch.count }
@@ -153,7 +184,7 @@ final class Model: ObservableObject {
                 for item in batch {
                     DispatchQueue.main.sync { self.set(item.id, .working) }
                     let dir = outDir ?? item.url.deletingLastPathComponent()
-                    let out = unique(dir.appendingPathComponent(item.url.deletingPathExtension().lastPathComponent + ".pdf"))
+                    let out = unique(dir.appendingPathComponent((names[item.id] ?? "Scan") + ".pdf"))
                     let (ok, note) = runScanner(scanner, [item.url], out, crop: crop)
                     if ok { made.append(out) } else { failures += 1 }
                     DispatchQueue.main.sync { self.set(item.id, ok ? .done : .failed, note) }
@@ -170,6 +201,7 @@ final class Model: ObservableObject {
 }
 
 struct Row: View {
+    @ObservedObject var model: Model
     let item: Item
     var body: some View {
         HStack(spacing: 10) {
@@ -182,8 +214,27 @@ struct Row: View {
                 }
             }
             .frame(width: 18)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                if !model.combine {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.turn.down.right").font(.caption).foregroundColor(.secondary)
+                        TextField("PDF name", text: Binding(
+                            get: { item.override ?? model.plannedName(item) },
+                            set: { model.rename(item.id, $0) }))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 300)
+                            .disabled(model.running)
+                        Text(".pdf").foregroundColor(.secondary)
+                        if item.override != nil {
+                            Button { model.resetName(item.id) } label: {
+                                Image(systemName: "arrow.uturn.backward.circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Use the naming template again")
+                        }
+                    }
+                }
                 if !item.note.isEmpty {
                     Text(item.note).font(.caption)
                         .foregroundColor(item.status == .failed ? .red : .secondary)
@@ -194,7 +245,7 @@ struct Row: View {
             Text(item.url.deletingLastPathComponent().lastPathComponent)
                 .font(.caption).foregroundColor(.secondary).lineLimit(1)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
     }
 }
 
@@ -220,7 +271,7 @@ struct ContentView: View {
                         Button("Add Files…") { model.pickFiles() }.padding(.top, 4)
                     }
                 } else {
-                    List(model.items) { Row(item: $0) }
+                    List(model.items) { Row(model: model, item: $0) }
                         .listStyle(.inset)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .padding(3)
@@ -238,6 +289,44 @@ struct ContentView: View {
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: 420)
+
+            GroupBox {
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                    GridRow {
+                        Text("Rename to:").gridColumnAlignment(.trailing)
+                        Picker("Rename to", selection: $model.template) {
+                            ForEach(NamingTemplate.allCases) { Text($0.label).tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 280)
+                    }
+                    GridRow {
+                        Text("Custom Text:")
+                        HStack {
+                            TextField("e.g. Bank Statement", text: $model.customText)
+                                .frame(width: 240)
+                                .disabled(!model.template.usesCustomText)
+                            Text("Start Number:")
+                                .foregroundColor(model.template.usesSequence && !model.combine ? .primary : .secondary)
+                                .fixedSize()
+                                .padding(.leading, 8)
+                            TextField("1", value: $model.startNumber, format: .number)
+                                .frame(width: 56)
+                                .disabled(!model.template.usesSequence || model.combine)
+                        }
+                    }
+                    GridRow {
+                        Text("Example:")
+                        Text(model.exampleName).foregroundColor(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Text("File Naming").font(.headline)
+            }
+            .disabled(model.running)
 
             Toggle("Find the paper edges and straighten the page (turn off for screenshots)",
                    isOn: $model.cropPaper)
@@ -269,7 +358,7 @@ struct ContentView: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 640, minHeight: 520)
+        .frame(minWidth: 700, minHeight: 660)
     }
 }
 

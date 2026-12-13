@@ -21,7 +21,7 @@ universal() {  # universal <output> <swiftc args...>
 echo "compiling scanner..."
 universal "$APP/Contents/Resources/scanner" Sources/Scanner/scanner.swift
 echo "compiling app..."
-universal "$APP/Contents/MacOS/BetterThanScanify" -parse-as-library Sources/App/App.swift
+universal "$APP/Contents/MacOS/BetterThanScanify" -parse-as-library Sources/App/App.swift Sources/App/Naming.swift
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 echo "drawing icon..."

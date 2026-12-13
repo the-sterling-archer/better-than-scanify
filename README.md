@@ -16,12 +16,15 @@ Drop images into the window, press **Convert**, and get a PDF for each one.
 - Puts every page on a real A4 sheet at 300 DPI, like a flatbed scanner
 - **One PDF per image**, or **all images in one PDF** (front and back of a statement, a multi page letter)
 - Screenshot mode keeps the whole image instead of looking for paper
+- **File naming like Lightroom exports:** Filename, Custom Name, Custom Name + Sequence, Custom Name (x of y), Date + Filename and more, with a live example. Or type a name for any single PDF right in the list.
 - Never overwrites: if `IMG_4510.pdf` exists, the new one is `IMG_4510 2.pdf`
 - Reads JPG, PNG, HEIC, TIFF and more, or a whole folder at once
 
 Everything runs on your Mac with Apple's own Vision and Core Image frameworks. No account, no subscription, no upload, no network access.
 
 It never changes what is written on the page. It only crops, straightens and cleans up the image.
+
+<p align="center"><img src="docs/window.png" width="620" alt="The app window with three images and the File Naming panel"></p>
 
 ## Download
 
@@ -36,7 +39,8 @@ After that it opens normally.
 1. Open the app and drag images (or a folder) into the window. Files are sorted by name, the way Finder sorts them.
 2. Pick **One PDF per image** or **All images in one PDF**.
 3. Leave **Find the paper edges** on for photos of paper. Turn it off for screenshots.
-4. Choose where to save (next to each image, or a folder of your choice) and press **Convert**.
+4. Under **File Naming**, pick how the PDFs are named (for example *Custom Name + Sequence* with the text `Bank Statement` gives `Bank Statement-1.pdf`, `Bank Statement-2.pdf`). To give one PDF its own name, type it into that image's row; the round arrow puts it back on the template.
+5. Choose where to save (next to each image, or a folder of your choice) and press **Convert**.
 
 You can also drop images onto the app icon in the Dock.
 
@@ -69,6 +73,8 @@ A copy you build yourself opens without the security warning.
 |---|---|
 | `Sources/Scanner/scanner.swift` | The scan engine (edge detection, straightening, cleanup, PDF) |
 | `Sources/App/App.swift` | The SwiftUI window app |
+| `Sources/App/Naming.swift` | File naming templates |
+| `Tests/main.swift`, `test.sh` | Naming tests (`./test.sh`) |
 | `Resources/Info.plist` | App metadata |
 | `scripts/make_icon.swift` | Draws the app icon |
 | `build.sh` | Builds the universal app and the release zip |
