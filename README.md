@@ -6,6 +6,22 @@
 
 <p align="center"><img src="docs/before.png" height="360" alt="Phone photo of a page on a table"> &nbsp;&nbsp; <img src="docs/after.png" height="360" alt="The same page as a straight, white A4 scan"></p>
 
+## Explained simply
+
+| Question | Answer |
+|---|---|
+| What does it do? | You give it a photo of a paper, and it gives you back a PDF that looks like it came out of a scanner. |
+| Does it cost money? | No, it is free forever. |
+| Does it need internet? | No, everything happens on your own Mac. |
+| Does it send my files anywhere? | No, your photos and PDFs never leave your computer. |
+| Does it use AI? | Only Apple's built in helper that finds the four corners of the paper, nothing that reads or changes your document. |
+| Does it change what is written on my paper? | No, it only cuts off the table, straightens the page and makes the paper white. |
+| Can I do many photos at once? | Yes, drop 10 photos in and you get 10 PDFs. |
+| Can I put the front and back in one PDF? | Yes, choose "All images in one PDF". |
+| Can I choose the file names? | Yes, pick a naming pattern or type a name for each PDF. |
+| Does it work with screenshots? | Yes, just untick "Find the paper edges" so it keeps the whole picture. |
+| Why does my Mac warn me the first time? | Because the app is free and not paid to be signed by Apple, so you click "Open Anyway" once. |
+
 ## What it does
 
 Drop images into the window, press **Convert**, and get a PDF for each one.
